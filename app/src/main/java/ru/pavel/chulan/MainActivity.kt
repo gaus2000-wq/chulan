@@ -608,7 +608,7 @@ fun ChulanScreen() {
                             contentPadding = PaddingValues(horizontal = 10.dp)
                         ) { Text("Голос") }
                     }
-                    if (quickShelves.isNotEmpty()) {
+if (quickShelves.isNotEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -628,9 +628,6 @@ fun ChulanScreen() {
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-					confirmButton = {
                 Button(
                     onClick = {
                         val cleanName = inputName.trim()
