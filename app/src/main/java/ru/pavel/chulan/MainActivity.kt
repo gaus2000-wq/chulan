@@ -218,7 +218,7 @@ fun ChulanScreen() {
                 onClick = { showShelvesDialog = true },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
             ) {
-                Text("Полки (${shelvesList.size})", fontSize = 13.sp, color = textColor)
+                Text("Полки (${shelvesList.size}/${items.size})", fontSize = 13.sp, color = textColor)
             }
             OutlinedButton(
                 onClick = {
