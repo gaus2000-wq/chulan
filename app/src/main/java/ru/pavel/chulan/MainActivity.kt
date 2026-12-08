@@ -521,4 +521,4 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
             }
         )
     }
-}
+
