@@ -18,9 +18,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 import java.util.UUID
 
 data class ChulanItem(
@@ -89,14 +90,30 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
         .putString("items_json", arr.toString())
         .apply()
 }
-    @Composable
-      fun ChulanScreen() {
+
+private fun vibrateShort(context: Context) {
+    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        vibrator.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
+    } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(80)
+    }
+}
+@Composable
+fun ChulanScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("chulan_prefs", Context.MODE_PRIVATE) }
 
     var isDarkTheme by remember { mutableStateOf(prefs.getBoolean("dark_theme", false)) }
     var items by remember { mutableStateOf(loadItems(context)) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedShelf by remember { mutableStateOf<String?>(null) }
 
     var showEditDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<ChulanItem?>(null) }
@@ -107,7 +124,11 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
     var showBackupDialog by remember { mutableStateOf(false) }
     var bulkText by remember { mutableStateOf("") }
 
-    // 0 = поиск, 1 = поле "Что", 2 = поле "Где лежит"
+    var showShelvesDialog by remember { mutableStateOf(false) }
+    var movingFromShelf by remember { mutableStateOf<String?>(null) }
+    var moveTargetShelf by remember { mutableStateOf("") }
+
+    // 0 = поиск, 1 = "Что", 2 = "Где лежит", 3 = "Куда переложить"
     var voiceTarget by remember { mutableIntStateOf(0) }
 
     val voiceLauncher = rememberLauncherForActivityResult(
@@ -123,6 +144,7 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
                     0 -> searchQuery = spoken
                     1 -> inputName = spoken.replaceFirstChar { it.uppercase() }
                     2 -> inputPlace = spoken.replaceFirstChar { it.uppercase() }
+                    3 -> moveTargetShelf = spoken.replaceFirstChar { it.uppercase() }
                 }
             }
         }
@@ -144,11 +166,27 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
         }
     }
 
-    val filteredItems = remember(items, searchQuery) {
-        val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) items
-        else items.filter {
-            it.name.lowercase().contains(q) || it.place.lowercase().contains(q)
+    // Список полок с количеством предметов: Pair(Название полки, Кол-во)
+    val shelvesList = remember(items) {
+        val map = linkedMapOf<String, MutableList<ChulanItem>>()
+        items.forEach { item ->
+            val key = item.place.trim().ifEmpty { "Без полки" }
+            val existingKey = map.keys.firstOrNull { it.equals(key, ignoreCase = true) } ?: key
+            map.getOrPut(existingKey) { mutableListOf() }.add(item)
+        }
+        map.map { (shelf, list) -> shelf to list.size }
+            .sortedByDescending { it.second }
+    }
+
+    val filteredItems = remember(items, searchQuery, selectedShelf) {
+        items.filter { item ->
+            val itemShelf = item.place.trim().ifEmpty { "Без полки" }
+            val matchesShelf = selectedShelf == null || itemShelf.equals(selectedShelf, ignoreCase = true)
+            val q = searchQuery.trim().lowercase()
+            val matchesQuery = q.isEmpty() ||
+                    item.name.lowercase().contains(q) ||
+                    item.place.lowercase().contains(q)
+            matchesShelf && matchesQuery
         }
     }
 
@@ -157,26 +195,31 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
     val textColor = if (isDarkTheme) Color(0xFFFFFFFF) else Color(0xFF111111)
     val subTextColor = if (isDarkTheme) Color(0xFFB0BEC5) else Color(0xFF455A64)
     val accentGreen = Color(0xFF2E7D32)
-
-    Column(
+	Column(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
             .padding(14.dp)
     ) {
-        // Шапка: Название + Кнопка текста + День/Ночь
+        // Шапка: Название + Полки + Текст + День/Ночь
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = "Чулан (${items.size})",
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = textColor,
                 modifier = Modifier.weight(1f)
             )
+            OutlinedButton(
+                onClick = { showShelvesDialog = true },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Text("Полки (${shelvesList.size})", fontSize = 13.sp, color = textColor)
+            }
             OutlinedButton(
                 onClick = {
                     bulkText = items.joinToString("\n\n") {
@@ -184,22 +227,54 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
                     }
                     showBackupDialog = true
                 },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
             ) {
-                Text("Текст", fontSize = 14.sp, color = textColor)
+                Text("Текст", fontSize = 13.sp, color = textColor)
             }
             OutlinedButton(
                 onClick = {
                     isDarkTheme = !isDarkTheme
                     prefs.edit().putBoolean("dark_theme", isDarkTheme).apply()
                 },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = if (isDarkTheme) "День" else "Ночь",
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = textColor
                 )
+            }
+        }
+
+        // Плашка активной полки, если выбран фильтр
+        if (selectedShelf != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1976D2)),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Полка: $selectedShelf (${filteredItems.size})",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Показать все ✕",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable { selectedShelf = null }
+                    )
+                }
             }
         }
 
@@ -247,6 +322,9 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
                 Text("Голос", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
         // Список вещей
         if (filteredItems.isEmpty()) {
             Box(
@@ -257,9 +335,9 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
             ) {
                 Text(
                     text = if (items.isEmpty()) {
-                        "В чулане пока пусто.\nНажмите «+ Добавить» или загрузите свой список через кнопку «Текст»."
+                        "В чулане пока пусто.\nНажмите «+ Добавить вещь» или загрузите список через кнопку «Текст»."
                     } else {
-                        "По запросу «$searchQuery» ничего не найдено."
+                        "Ничего не найдено."
                     },
                     fontSize = 18.sp,
                     color = subTextColor,
@@ -319,12 +397,11 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Нижняя кнопка "+ Добавить"
         Button(
             onClick = {
                 editingItem = null
                 inputName = ""
-                inputPlace = ""
+                inputPlace = selectedShelf?.takeIf { it != "Без полки" } ?: ""
                 showEditDialog = true
             },
             shape = RoundedCornerShape(14.dp),
@@ -350,9 +427,150 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
             modifier = Modifier.fillMaxWidth()
         )
     }
+	// Диалог списка полок и перекладывания
+    if (showShelvesDialog) {
+        AlertDialog(
+            onDismissRequest = { showShelvesDialog = false },
+            title = { Text("Полки (${shelvesList.size})", fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                if (shelvesList.isEmpty()) {
+                    Text("Пока нет ни одной полки.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(shelvesList) { (shelfName, count) ->
+                            Card(
+                                shape = RoundedCornerShape(10.dp),
+                                colors = CardDefaults.cardColors(containerColor = bgColor)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedShelf = shelfName
+                                            showShelvesDialog = false
+                                        }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = shelfName,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor
+                                        )
+                                        Text(
+                                            text = "Предметов: $count",
+                                            fontSize = 13.sp,
+                                            color = subTextColor
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            movingFromShelf = shelfName
+                                            moveTargetShelf = ""
+                                            showShelvesDialog = false
+                                        }
+                                    ) {
+                                        Text("Переложить", fontSize = 13.sp, color = Color(0xFF1976D2))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (selectedShelf != null) {
+                    TextButton(onClick = { selectedShelf = null; showShelvesDialog = false }) {
+                        Text("Показать все полки")
+                    }
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showShelvesDialog = false }) { Text("Закрыть") }
+            }
+        )
+    }
 
-    // Диалог добавления / редактирования
+    // Диалог массового переноса с одной полки на другую
+    if (movingFromShelf != null) {
+        val otherShelves = shelvesList.map { it.first }
+            .filter { !it.equals(movingFromShelf, ignoreCase = true) && it != "Без полки" }
+
+        AlertDialog(
+            onDismissRequest = { movingFromShelf = null },
+            title = { Text("Переложить с полки «$movingFromShelf»", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = moveTargetShelf,
+                            onValueChange = { moveTargetShelf = it },
+                            label = { Text("На какую полку") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Button(
+                            onClick = { startVoice(3, "Назовите новую полку") },
+                            contentPadding = PaddingValues(horizontal = 10.dp)
+                        ) { Text("Голос") }
+                    }
+                    if (otherShelves.isNotEmpty()) {
+                        Text("Или выберите готовую:", fontSize = 13.sp, color = subTextColor)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            otherShelves.forEach { target ->
+                                OutlinedButton(
+                                    onClick = { moveTargetShelf = target },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(target, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val dest = moveTargetShelf.trim()
+                        val from = movingFromShelf!!
+                        val updated = items.map { item ->
+                            val currentShelf = item.place.trim().ifEmpty { "Без полки" }
+                            if (currentShelf.equals(from, ignoreCase = true)) {
+                                item.copy(place = dest)
+                            } else item
+                        }
+                        items = updated
+                        saveItems(context, updated)
+                        if (selectedShelf != null && selectedShelf.equals(from, ignoreCase = true)) {
+                            selectedShelf = dest.ifEmpty { "Без полки" }
+                        }
+                        vibrateShort(context)
+                        Toast.makeText(context, "Переложено на «${dest.ifEmpty { "Без полки" }}»", Toast.LENGTH_SHORT).show()
+                        movingFromShelf = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = accentGreen)
+                ) { Text("Переложить") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { movingFromShelf = null }) { Text("Отмена") }
+            }
+        )
+    }
+
+    // Диалог добавления / редактирования одной вещи
     if (showEditDialog) {
+        val quickShelves = shelvesList.map { it.first }.filter { it != "Без полки" }
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
             title = {
@@ -381,7 +599,7 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
                         OutlinedTextField(
                             value = inputPlace,
                             onValueChange = { inputPlace = it },
-                            label = { Text("Где лежит") },
+                            label = { Text("Где лежит (полка)") },
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -390,9 +608,29 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
                             contentPadding = PaddingValues(horizontal = 10.dp)
                         ) { Text("Голос") }
                     }
+                    if (quickShelves.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            quickShelves.forEach { shelf ->
+                                OutlinedButton(
+                                    onClick = { inputPlace = shelf },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(shelf, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
+                Button(
+                    onClick = {
+					confirmButton = {
                 Button(
                     onClick = {
                         val cleanName = inputName.trim()
@@ -415,14 +653,12 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
                 ) { Text("Сохранить", fontSize = 16.sp) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showEditDialog = false }) {
-                    Text("Отмена", fontSize = 16.sp)
-                }
+                OutlinedButton(onClick = { showEditDialog = false }) { Text("Отмена", fontSize = 16.sp) }
             }
         )
     }
 
- // Диалог подтверждения удаления
+    // Диалог удаления и диалог текста
     if (itemToDelete != null) {
         AlertDialog(
             onDismissRequest = { itemToDelete = null },
@@ -445,23 +681,16 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
         )
     }
 
-    // Диалог массового импорта / экспорта текстом
     if (showBackupDialog) {
         AlertDialog(
             onDismissRequest = { showBackupDialog = false },
             title = { Text("Список текстом (Импорт / Копия)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Вставьте свой список (каждая запись с новой строки или через пустую строку). Нажмите «Добавить из текста».",
-                        fontSize = 14.sp
-                    )
                     OutlinedTextField(
                         value = bulkText,
                         onValueChange = { bulkText = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp)
+                        modifier = Modifier.fillMaxWidth().height(210.dp)
                     )
                     OutlinedButton(
                         onClick = {
@@ -470,9 +699,7 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
                             Toast.makeText(context, "Весь список скопирован в буфер", Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Скопировать весь текст в буфер")
-                    }
+                    ) { Text("Скопировать весь текст в буфер") }
                 }
             },
             confirmButton = {
@@ -482,14 +709,10 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
                             .split(Regex("\\n\\s*\\n|\\n"))
                             .map { it.trim() }
                             .filter { it.isNotEmpty() && !it.startsWith("---") && !it.startsWith("___") }
-
                         val imported = blocks.map { line ->
                             val parts = line.split(" — ", " - ", limit = 2)
-                            if (parts.size == 2) {
-                                ChulanItem(name = parts[0].trim(), place = parts[1].trim())
-                            } else {
-                                ChulanItem(name = line, place = "")
-                            }
+                            if (parts.size == 2) ChulanItem(name = parts[0].trim(), place = parts[1].trim())
+                            else ChulanItem(name = line, place = "")
                         }
                         if (imported.isNotEmpty()) {
                             val updated = imported + items
@@ -507,19 +730,5 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
                 OutlinedButton(onClick = { showBackupDialog = false }) { Text("Закрыть") }
             }
         )
-    }
-}
-          private fun vibrateShort(context: Context) {
-    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        vibrator.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
-    } else {
-        @Suppress("DEPRECATION")
-        vibrator.vibrate(80)
     }
 }
