@@ -506,7 +506,8 @@ private fun saveItems(context: Context, items: List<ChulanItem>) {
             }
         )
     }
-private fun vibrateShort(context: Context) {
+}
+          private fun vibrateShort(context: Context) {
     val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
     } else {
