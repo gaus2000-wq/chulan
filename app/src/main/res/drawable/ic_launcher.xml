@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://android.com"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Фон (глубокий хвойно-зелёный) -->
+    <path
+        android:fillColor="#1B5E20"
+        android:pathData="M0,0h108v108h-108z" />
+
+    <!-- Верхняя полка -->
+    <path
+        android:fillColor="#D7CCC8"
+        android:pathData="M20,44h68v5h-68z" />
+
+    <!-- Коробка на верхней полке слева -->
+    <path
+        android:fillColor="#FFB74D"
+        android:pathData="M25,25h22v19h-22z" />
+    <path
+        android:fillColor="#E65100"
+        android:pathData="M33,25h6v7h-6z" />
+
+    <!-- Синяя миска на верхней полке справа -->
+    <path
+        android:fillColor="#1E88E5"
+        android:pathData="M54,32h26l-4,12h-18z" />
+    <path
+        android:fillColor="#90CAF9"
+        android:pathData="M53,30h28v2.5h-28z" />
+
+    <!-- Нижняя полка -->
+    <path
+        android:fillColor="#D7CCC8"
+        android:pathData="M20,76h68v5h-68z" />
+
+    <!-- Ящик на нижней полке слева -->
+    <path
+        android:fillColor="#A1887F"
+        android:pathData="M25,58h26v18h-26z" />
+    <path
+        android:fillColor="#5D4037"
+        android:pathData="M34,63h8v3h-8z" />
+
+    <!-- Яркая лупа поиска справа -->
+    <path
+        android:strokeColor="#FFD600"
+        android:strokeWidth="4.5"
+        android:fillColor="#33FFFFFF"
+        android:pathData="M68,61m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <path
+        android:strokeColor="#FFD600"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M76,69L86,79" />
+</vector>
