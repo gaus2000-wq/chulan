@@ -1,4 +1,4 @@
-name: Build Shopping List APK
+name: Build Signed Chulan APK
 
 on:
   push:
@@ -17,14 +17,17 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Build APK
-        run: gradle assembleDebug
+      - name: Decode Keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/obratnyput-release.jks
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Chulan-v1.1.apk
+      - name: Build Signed Release APK
+        run: gradle assembleRelease
 
-      - name: Upload APK
+      - name: Rename Release APK
+        run: cp app/build/outputs/apk/release/app-release.apk Chulan-v1.2.apk
+
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Chulan-v1.1.apk
-          path: Chulan-v1.1.apk
+          name: Chulan-v1.2
+          path: Chulan-v1.2.apk
