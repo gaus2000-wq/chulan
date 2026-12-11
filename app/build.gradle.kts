@@ -18,9 +18,9 @@ defaultConfig {
  
     signingConfigs {
         create("release") {
-            storeFile = file("obratnyput-release.jks")
+            storeFile = file("chulan-release.jks")
             storePassword = System.getenv("KEYSTORE_PASS") ?: "pavel2026"
-            keyAlias = System.getenv("KEY_ALIAS") ?: "obratnyput"
+            keyAlias = System.getenv("KEY_ALIAS") ?: "chulan"
             keyPassword = System.getenv("KEY_PASS") ?: "pavel2026"
         }
     }
