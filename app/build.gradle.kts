@@ -5,15 +5,15 @@ plugins {
 }
  
 android {
-    namespace = "ru.pavel.obratnyput"
-    compileSdk = 34
- 
-    defaultConfig {
-        applicationId = "ru.pavel.obratnyput"
-        minSdk = 24
-        targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        namespace = "ru.pavel.chulan"
+        compileSdk = 35
+
+defaultConfig {
+         applicationId = "ru.pavel.chulan"
+         minSdk = 24
+         targetSdk = 35
+         versionCode = 5
+         versionName = "1.4"
     }
  
     signingConfigs {
