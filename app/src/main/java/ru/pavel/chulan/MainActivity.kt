@@ -201,7 +201,7 @@ fun ChulanScreen() {
             .background(bgColor)
             .padding(14.dp)
     ) {
-        // Шапка: Название + Полки + Текст + День/Ночь
+        // Шапка: Название + Полки + Текст + День/Ночь,
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
