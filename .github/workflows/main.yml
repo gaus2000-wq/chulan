@@ -1,4 +1,4 @@
-name: Build Signed Chulan APK
+name: Build Signed MoyOgorod APK
 
 on:
   push:
@@ -24,10 +24,10 @@ jobs:
         run: gradle assembleRelease
 
       - name: Rename Release APK
-        run: cp app/build/outputs/apk/release/app-release.apk Chulan-v1.4.apk
+        run: cp app/build/outputs/apk/release/app-release.apk MoyOgorod-v1.0.apk
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Chulan-v1.4
-          path: Chulan-v1.4.apk
+          name: MoyOgorod-v1.0
+          path: MoyOgorod-v1.0.apk
